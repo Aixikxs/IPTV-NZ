@@ -1,18 +1,23 @@
 export default {
   async fetch(request, env, ctx) {
     try {
-      // 1. Puxa os dados em JSON da SuperFlix
-      const res = await fetch("https://superflixapi.pro/lista?category=canais&format=json");
-      const canais = await res.json();
+      // Faz a requisição simulando um navegador real (evita bloqueios)
+      const res = await fetch("https://superflixapi.pro/lista?category=canais&format=json", {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+        }
+      });
 
-      // 2. Cria o cabeçalho do arquivo M3U
+      const data = await res.json();
+      // Trata caso a API devolva uma lista direta ou um objeto envolvido
+      const canais = Array.isArray(data) ? data : (data.canais || data.data || []);
+
       let m3u = "#EXTM3U\n";
 
-      // 3. Converte cada canal para o formato de playlist
       for (const item of canais) {
-        const nome = item.nome || item.title || "Canal";
-        const logo = item.logo || item.poster || "";
-        const stream = item.url || item.player || item.link || "";
+        const nome = item.nome || item.title || item.name || "Canal";
+        const logo = item.logo || item.poster || item.image || "";
+        const stream = item.url || item.player || item.link || item.stream || "";
         const id = item.id || "";
 
         if (stream) {
@@ -20,7 +25,6 @@ export default {
         }
       }
 
-      // 4. Retorna a lista pronta para o IPTV UHF
       return new Response(m3u, {
         headers: {
           "Content-Type": "audio/x-mpegurl; charset=utf-8",
@@ -28,7 +32,10 @@ export default {
         }
       });
     } catch (e) {
-      return new Response("Erro ao converter lista: " + e.message, { status: 500 });
+      // Se der qualquer erro, devolve um M3U válido com o aviso em vez de travar o app
+      return new Response(`#EXTM3U\n#EXTINF:-1,Erro ao carregar canais: ${e.message}\nhttp://0.0.0.0`, {
+        headers: { "Content-Type": "audio/x-mpegurl; charset=utf-8" }
+      });
     }
   }
 };
